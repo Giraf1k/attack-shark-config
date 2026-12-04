@@ -36,7 +36,7 @@
 
 ## Быстрая установка
 ```bash
-git clone <url-вашего-репозитория> ~/attack-shark-config
+git clone https://github.com/Giraf1k/attack-shark-config.git ~/attack-shark-config
 cd ~/attack-shark-config
 chmod +x install.sh
 ./install.sh
