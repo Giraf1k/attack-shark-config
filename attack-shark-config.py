@@ -683,8 +683,8 @@ class AttackSharkConfigWindow(QMainWindow):
         saved_lang = str(self.settings.value("language", "")).lower()
         self.lang = saved_lang if saved_lang in TRANSLATIONS else detect_default_language()
 
-        self.resize(860, 680)
-        self.setMinimumSize(740, 560)
+        self.resize(920, 700)
+        self.setMinimumSize(890, 630)
 
         self.device_info: Optional[cp.DeviceInfo] = None
         self.base_config: Optional[cp.MouseConfig] = None
