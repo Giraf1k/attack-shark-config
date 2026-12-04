@@ -9,6 +9,7 @@ Native Linux GUI configurator (PyQt6) for **Attack Shark** wireless gaming mice 
 - **DPI Stages:** `1–8` active stages, `50–42,000 DPI` range (step 50 up to 30,000 and step 100 above), active stage selector, optional independent X/Y axes, and per-stage RGB LED indicator color picker.
 - **Sensor & Clicks:** Lift-Off Distance (`LOD`: 0.7 / 1.0 / 2.0 mm), `Debounce` time (0–30 ms), sensor performance mode (`LP` / `HP` / `OC`), `Motion Sync`, `Angle Snapping`, and `Ripple Control`.
 - **Power:** Idle sleep timer (`10 s – 30 min`) plus live battery percentage and cell voltage readout.
+- **Interface Languages:** Built-in **English / Russian** switcher (`EN` / `RU`) in the top bar with saved preference.
 - **Safety:**
   - Automatically saves an initial raw EEPROM backup (`backups/eeprom_initial.bin`), with manual Backup & Restore buttons.
   - Performs **diff-only writes** (only modified EEPROM registers are written), followed by automatic read-back verification.

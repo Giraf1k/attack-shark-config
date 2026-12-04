@@ -2,6 +2,7 @@
 """
 PyQt6 GUI configurator for Attack Shark / Compx wireless mice (VID 0x3554).
 Reads and writes onboard EEPROM settings safely (diff-only writes + readback verification).
+Supports English and Russian UI with persistent language selection.
 """
 
 from __future__ import annotations
@@ -13,7 +14,7 @@ import sys
 import time
 from typing import Optional
 
-from PyQt6.QtCore import QThread, QTimer, Qt, pyqtSignal
+from PyQt6.QtCore import QLocale, QSettings, QThread, QTimer, Qt, pyqtSignal
 from PyQt6.QtGui import QColor, QFont
 from PyQt6.QtWidgets import (
     QApplication,
@@ -48,6 +49,222 @@ BACKUP_DIR = os.path.join(SCRIPT_DIR, "backups")
 
 # Piecewise slider curve so 50..3200 DPI has fine visual control
 SLIDER_MAX = 1000
+
+TRANSLATIONS: dict[str, dict[str, str]] = {
+    "en": {
+        "window_title": "Attack Shark Configurator",
+        "searching": "Searching for mouse...",
+        "firmware_part": " • Firmware {fw}",
+        "volt_unit": "V",
+        "btn_refresh": "Refresh",
+        "tip_refresh": "Read current settings from mouse memory",
+        "btn_backup": "Backup…",
+        "tip_backup": "Save raw mouse EEPROM dump to a file",
+        "btn_restore": "Restore…",
+        "tip_restore": "Restore mouse settings from a saved EEPROM dump",
+        "tip_lang": "Interface language / Язык интерфейса",
+        "tab_dpi_poll": "DPI & Polling Rate",
+        "tab_sensor_power": "Sensor & Power",
+        "connecting": "Connecting to mouse...",
+        "btn_revert": "Revert changes",
+        "btn_apply": "Apply to mouse",
+        "sec_polling": "Polling Rate",
+        "hz_unit": "Hz",
+        "poll_hint": "1000 Hz (1 ms) is optimal for battery life. 2K–8K Hz lowers latency at the cost of faster battery drain.",
+        "sec_dpi": "DPI Stages (50 – 42,000)",
+        "chk_split_xy": "Independent X / Y",
+        "lbl_stages": "Stages:",
+        "tip_dpi_dec": "Decrease active DPI stage count",
+        "tip_dpi_inc": "Add DPI stage (up to 8)",
+        "tip_stage_radio": "Set this DPI stage as active",
+        "tip_stage_color": "Pick DPI indicator LED color",
+        "dlg_stage_color": "DPI Stage #{n} Indicator Color",
+        "dpi_hint": "Step 50 DPI (up to 30,000) and 100 DPI (30,100 – 42,000). Click a color swatch to change the LED indicator color.",
+        "sec_sensor": "Sensor & Clicks",
+        "lbl_lod": "Lift-Off Distance (LOD):",
+        "mm_unit": "mm",
+        "lbl_sensor_mode": "Sensor Mode:",
+        "mode_lp": "LP (Low Power)",
+        "mode_hp": "HP (High Performance)",
+        "mode_oc": "OC (Overclock / Corded)",
+        "lbl_debounce": "Debounce Time:",
+        "ms_suffix": " ms",
+        "chk_motion_sync": "Motion Sync — synchronize sensor sampling with USB polling (smoother tracking)",
+        "chk_angle_snap": "Angle Snapping — straighten horizontal/vertical cursor paths",
+        "chk_ripple": "Ripple Control — filter micro-jitter at high DPI levels",
+        "sec_power": "Power Saving",
+        "lbl_sleep": "Idle sleep timeout:",
+        "sec_suffix": " s",
+        "unit_s": "s",
+        "unit_min": "min",
+        "status_reading": "Reading configuration from mouse...",
+        "status_read_ok": "✓ Configuration loaded from mouse",
+        "status_synced": "✓ Synced with mouse",
+        "status_dirty": "● Unsaved changes: {count} ({names})",
+        "status_more": " and {n} more",
+        "status_writing": "Writing changes to mouse ({count} items)...",
+        "status_written": "✓ Written and verified ({count} changes)",
+        "status_write_err": "Write error: {err}",
+        "status_read_err": "Error: {err}",
+        "status_backup_ok": "✓ Backup saved: {name}",
+        "status_restoring": "Restoring settings from backup...",
+        "err_not_found": "Attack Shark mouse (VID 3554) not found. Check receiver or cable connection.",
+        "err_perm": "Permission denied for {dev}. Check udev rule /etc/udev/rules.d/70-attack-shark-mouse.rules",
+        "err_read_generic": "Failed to read configuration from mouse.",
+        "err_timeout_read": "Mouse did not respond while reading EEPROM. Make sure it is awake (move the mouse) and try again.",
+        "err_timeout_write": "Mouse did not acknowledge EEPROM write. Move the mouse to wake it and try again.",
+        "dlg_read_err_title": "Mouse Read Error",
+        "dlg_write_err_title": "Mouse Write Error",
+        "dlg_save_backup": "Save EEPROM Backup",
+        "dlg_save_err": "Save Error",
+        "dlg_open_backup": "Select EEPROM Backup File",
+        "dlg_file_filter": "EEPROM dump (*.bin);;All files (*)",
+        "dlg_file_read_err": "File Read Error",
+        "dlg_invalid_file": "Invalid File",
+        "dlg_invalid_size": "File size is {got} bytes (expected {need}).",
+        "dlg_restore_title": "Restore",
+        "dlg_restore_same": "Settings in this backup already match the mouse.",
+        "dlg_restore_confirm_title": "Confirm Restore",
+        "dlg_restore_confirm_body": "Write settings from {name} to mouse memory ({count} changes)?",
+        "rec_polling": "Polling Rate",
+        "rec_dpi_count": "DPI Stage Count",
+        "rec_dpi_active": "Active DPI Stage",
+        "rec_lod": "LOD",
+        "rec_dpi_stage": "DPI Stage #{n}",
+        "rec_dpi_color": "DPI Color #{n}",
+        "rec_debounce": "Debounce",
+        "rec_motion_sync": "Motion Sync",
+        "rec_sleep": "Sleep Timeout",
+        "rec_angle_snap": "Angle Snapping",
+        "rec_ripple": "Ripple Control",
+        "rec_sensor_mode": "Sensor Mode",
+    },
+    "ru": {
+        "window_title": "Attack Shark Configurator",
+        "searching": "Поиск мыши...",
+        "firmware_part": " • Прошивка {fw}",
+        "volt_unit": "В",
+        "btn_refresh": "Перечитать",
+        "tip_refresh": "Считать текущие настройки из памяти мыши",
+        "btn_backup": "Бэкап…",
+        "tip_backup": "Сохранить дамп EEPROM мыши в файл",
+        "btn_restore": "Восстановить…",
+        "tip_restore": "Восстановить настройки мыши из сохранённого дампа EEPROM",
+        "tip_lang": "Язык интерфейса / Interface language",
+        "tab_dpi_poll": "DPI и частота опроса",
+        "tab_sensor_power": "Сенсор и питание",
+        "connecting": "Подключение к мыши...",
+        "btn_revert": "Отменить изменения",
+        "btn_apply": "Применить к мыши",
+        "sec_polling": "Частота опроса (Polling Rate)",
+        "hz_unit": "Гц",
+        "poll_hint": "1000 Гц (1 мс) — оптимальный баланс для батареи. 2K–8K Гц снижают задержку, но быстрее разряжают мышь.",
+        "sec_dpi": "Ступени DPI (50 – 42 000)",
+        "chk_split_xy": "Раздельные X / Y",
+        "lbl_stages": "Ступеней:",
+        "tip_dpi_dec": "Убавить количество активных ступеней DPI",
+        "tip_dpi_inc": "Добавить ступень DPI (до 8)",
+        "tip_stage_radio": "Сделать эту ступень DPI активной",
+        "tip_stage_color": "Выбрать цвет индикатора DPI",
+        "dlg_stage_color": "Цвет индикатора DPI #{n}",
+        "dpi_hint": "Шаг 50 DPI (до 30 000) и 100 DPI (30 100 – 42 000). Клик по цветному квадрату меняет цвет индикатора ступени.",
+        "sec_sensor": "Сенсор и клики",
+        "lbl_lod": "Высота отрыва (LOD):",
+        "mm_unit": "мм",
+        "lbl_sensor_mode": "Режим сенсора:",
+        "mode_lp": "LP (Энергосбережение)",
+        "mode_hp": "HP (Высокая производительность)",
+        "mode_oc": "OC (Максимальный / Corded)",
+        "lbl_debounce": "Время дребезга (Debounce):",
+        "ms_suffix": " мс",
+        "chk_motion_sync": "Motion Sync — синхронизация сенсора с частотой USB (плавнее трекинг)",
+        "chk_angle_snap": "Angle Snapping — программное выпрямление горизонтальных/вертикальных линий",
+        "chk_ripple": "Ripple Control — сглаживание дрожания на высоком DPI",
+        "sec_power": "Энергосбережение",
+        "lbl_sleep": "Переход в сон при бездействии:",
+        "sec_suffix": " сек",
+        "unit_s": "сек",
+        "unit_min": "мин",
+        "status_reading": "Чтение конфигурации с мыши...",
+        "status_read_ok": "✓ Конфигурация считана с мыши",
+        "status_synced": "✓ Синхронизировано с мышью",
+        "status_dirty": "● Несохранённых изменений: {count} ({names})",
+        "status_more": " и ещё {n}",
+        "status_writing": "Запись изменений в мышь ({count} параметров)...",
+        "status_written": "✓ Записано и проверено ({count} изм.)",
+        "status_write_err": "Ошибка записи: {err}",
+        "status_read_err": "Ошибка: {err}",
+        "status_backup_ok": "✓ Бэкап сохранён: {name}",
+        "status_restoring": "Восстановление настроек из бэкапа...",
+        "err_not_found": "Мышь Attack Shark (VID 3554) не найдена. Проверь подключение ресивера/кабеля.",
+        "err_perm": "Нет прав доступа к {dev}. Проверь udev-правило /etc/udev/rules.d/70-attack-shark-mouse.rules",
+        "err_read_generic": "Не удалось прочитать конфигурацию с мыши.",
+        "err_timeout_read": "Нет ответа от мыши при чтении EEPROM. Убедись, что мышь не спит (пошевели ею) и попробуй снова.",
+        "err_timeout_write": "Мышь не подтвердила запись в EEPROM. Пошевели мышкой и попробуй снова.",
+        "dlg_read_err_title": "Ошибка чтения мыши",
+        "dlg_write_err_title": "Ошибка записи в мышь",
+        "dlg_save_backup": "Сохранить бэкап EEPROM",
+        "dlg_save_err": "Ошибка сохранения",
+        "dlg_open_backup": "Выбрать файл бэкапа EEPROM",
+        "dlg_file_filter": "Дамп EEPROM (*.bin);;Все файлы (*)",
+        "dlg_file_read_err": "Ошибка чтения файла",
+        "dlg_invalid_file": "Некорректный файл",
+        "dlg_invalid_size": "Размер файла {got} байт (нужно {need}).",
+        "dlg_restore_title": "Восстановление",
+        "dlg_restore_same": "Настройки в бэкапе уже совпадают с мышью.",
+        "dlg_restore_confirm_title": "Подтверждение восстановления",
+        "dlg_restore_confirm_body": "Записать настройки из {name} в память мыши ({count} изм.)?",
+        "rec_polling": "Частота опроса",
+        "rec_dpi_count": "Количество ступеней DPI",
+        "rec_dpi_active": "Активная ступень DPI",
+        "rec_lod": "Высота отрыва (LOD)",
+        "rec_dpi_stage": "DPI ступень #{n}",
+        "rec_dpi_color": "Цвет DPI #{n}",
+        "rec_debounce": "Debounce",
+        "rec_motion_sync": "Motion Sync",
+        "rec_sleep": "Время до сна",
+        "rec_angle_snap": "Angle Snapping",
+        "rec_ripple": "Ripple Control",
+        "rec_sensor_mode": "Режим сенсора",
+    },
+}
+
+
+def detect_default_language() -> str:
+    loc = QLocale.system().name().lower()
+    if loc.startswith(("ru", "uk", "be")):
+        return "ru"
+    return "en"
+
+
+def tr(lang: str, key: str, **kwargs) -> str:
+    table = TRANSLATIONS.get(lang, TRANSLATIONS["en"])
+    text = table.get(key, TRANSLATIONS["en"].get(key, key))
+    return text.format(**kwargs) if kwargs else text
+
+
+def localize_record_label(lang: str, addr: int, fallback: str) -> str:
+    fixed = {
+        cp.ADDR_POLLING: "rec_polling",
+        cp.ADDR_DPI_COUNT: "rec_dpi_count",
+        cp.ADDR_DPI_ACTIVE: "rec_dpi_active",
+        cp.ADDR_LOD: "rec_lod",
+        cp.ADDR_DEBOUNCE: "rec_debounce",
+        cp.ADDR_MOTION_SYNC: "rec_motion_sync",
+        cp.ADDR_SLEEP: "rec_sleep",
+        cp.ADDR_ANGLE_SNAP: "rec_angle_snap",
+        cp.ADDR_RIPPLE: "rec_ripple",
+        cp.ADDR_SENSOR_MODE: "rec_sensor_mode",
+    }
+    if addr in fixed:
+        return tr(lang, fixed[addr])
+    if cp.ADDR_DPI_TABLE <= addr < cp.ADDR_DPI_TABLE + cp.DPI_SLOTS * 4:
+        idx = (addr - cp.ADDR_DPI_TABLE) // 4 + 1
+        return tr(lang, "rec_dpi_stage", n=idx)
+    if cp.ADDR_DPI_COLORS <= addr < cp.ADDR_DPI_COLORS + cp.DPI_SLOTS * 4:
+        idx = (addr - cp.ADDR_DPI_COLORS) // 4 + 1
+        return tr(lang, "rec_dpi_color", n=idx)
+    return fallback
 
 
 def dpi_to_slider(dpi: int) -> int:
@@ -217,12 +434,14 @@ class ReadWorker(QThread):
     loaded = pyqtSignal(object, object)  # (DeviceInfo, MouseConfig)
     failed = pyqtSignal(str)
 
+    def __init__(self, lang: str, parent: Optional[QWidget] = None) -> None:
+        super().__init__(parent)
+        self.lang = lang
+
     def run(self) -> None:
         devs = cp.find_compx_hidraw_devices()
         if not devs:
-            self.failed.emit(
-                "Мышь Attack Shark (VID 3554) не найдена. Проверь подключение ресивера/кабеля."
-            )
+            self.failed.emit(tr(self.lang, "err_not_found"))
             return
 
         last_err = ""
@@ -243,25 +462,32 @@ class ReadWorker(QThread):
                 self.loaded.emit(info, cfg)
                 return
             except PermissionError:
-                last_err = (
-                    f"Нет прав доступа к {dev_path}. "
-                    "Проверь udev-правило /etc/udev/rules.d/70-attack-shark-mouse.rules"
-                )
+                last_err = tr(self.lang, "err_perm", dev=dev_path)
+            except TimeoutError:
+                last_err = tr(self.lang, "err_timeout_read")
             except Exception as exc:
                 last_err = str(exc)
 
-        self.failed.emit(last_err or "Не удалось прочитать конфигурацию с мыши.")
+        self.failed.emit(last_err or tr(self.lang, "err_read_generic"))
 
 
 class WriteWorker(QThread):
     done = pyqtSignal(object, object, int)  # (DeviceInfo, MouseConfig, written_count)
     failed = pyqtSignal(str)
 
-    def __init__(self, dev_path: str, records: list[tuple[int, bytes, str]], info: cp.DeviceInfo) -> None:
-        super().__init__()
+    def __init__(
+        self,
+        dev_path: str,
+        records: list[tuple[int, bytes, str]],
+        info: cp.DeviceInfo,
+        lang: str,
+        parent: Optional[QWidget] = None,
+    ) -> None:
+        super().__init__(parent)
         self.dev_path = dev_path
         self.records = records
         self.info = info
+        self.lang = lang
 
     def run(self) -> None:
         try:
@@ -281,6 +507,8 @@ class WriteWorker(QThread):
             )
             cfg = cp.MouseConfig.from_eeprom(raw)
             self.done.emit(updated_info, cfg, len(self.records))
+        except TimeoutError:
+            self.failed.emit(tr(self.lang, "err_timeout_write"))
         except Exception as exc:
             self.failed.emit(str(exc))
 
@@ -289,9 +517,10 @@ class DpiStageRow(QFrame):
     changed = pyqtSignal()
     selected = pyqtSignal(int)
 
-    def __init__(self, index: int, parent: Optional[QWidget] = None) -> None:
+    def __init__(self, index: int, lang: str = "en", parent: Optional[QWidget] = None) -> None:
         super().__init__(parent)
         self.index = index
+        self.lang = lang
         self.color: tuple[int, int, int] = (255, 0, 0)
         self._updating = False
         self._split_xy = False
@@ -305,14 +534,12 @@ class DpiStageRow(QFrame):
 
         self.radio = QRadioButton(f"#{index + 1}")
         self.radio.setFixedWidth(48)
-        self.radio.setToolTip("Сделать эту ступень DPI активной")
         self.radio.toggled.connect(self._on_radio_toggled)
         layout.addWidget(self.radio)
 
         self.color_btn = QPushButton()
         self.color_btn.setFixedSize(26, 26)
         self.color_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-        self.color_btn.setToolTip("Выбрать цвет индикатора DPI")
         self.color_btn.clicked.connect(self._pick_color)
         layout.addWidget(self.color_btn)
 
@@ -349,6 +576,12 @@ class DpiStageRow(QFrame):
 
         self.set_split_xy(False)
         self._update_color_button()
+        self.set_language(lang)
+
+    def set_language(self, lang: str) -> None:
+        self.lang = lang
+        self.radio.setToolTip(tr(lang, "tip_stage_radio"))
+        self.color_btn.setToolTip(tr(lang, "tip_stage_color"))
 
     def set_split_xy(self, split: bool) -> None:
         self._split_xy = split
@@ -390,7 +623,9 @@ class DpiStageRow(QFrame):
 
     def _pick_color(self) -> None:
         initial = QColor(*self.color)
-        chosen = QColorDialog.getColor(initial, self, f"Цвет индикатора DPI #{self.index + 1}")
+        chosen = QColorDialog.getColor(
+            initial, self, tr(self.lang, "dlg_stage_color", n=self.index + 1)
+        )
         if chosen.isValid():
             self.color = (chosen.red(), chosen.green(), chosen.blue())
             self._update_color_button()
@@ -444,9 +679,12 @@ class DpiStageRow(QFrame):
 class AttackSharkConfigWindow(QMainWindow):
     def __init__(self) -> None:
         super().__init__()
-        self.setWindowTitle("Attack Shark Configurator")
-        self.resize(840, 680)
-        self.setMinimumSize(720, 560)
+        self.settings = QSettings("AttackShark", "Configurator")
+        saved_lang = str(self.settings.value("language", "")).lower()
+        self.lang = saved_lang if saved_lang in TRANSLATIONS else detect_default_language()
+
+        self.resize(860, 680)
+        self.setMinimumSize(740, 560)
 
         self.device_info: Optional[cp.DeviceInfo] = None
         self.base_config: Optional[cp.MouseConfig] = None
@@ -455,7 +693,11 @@ class AttackSharkConfigWindow(QMainWindow):
         self._worker: Optional[QThread] = None
 
         self._build_ui()
+        self._apply_language()
         QTimer.singleShot(100, self.read_from_mouse)
+
+    def _t(self, key: str, **kwargs) -> str:
+        return tr(self.lang, key, **kwargs)
 
     def _build_ui(self) -> None:
         root = QWidget()
@@ -469,13 +711,13 @@ class AttackSharkConfigWindow(QMainWindow):
         header_card.setObjectName("Card")
         hdr = QHBoxLayout(header_card)
         hdr.setContentsMargins(16, 12, 16, 12)
-        hdr.setSpacing(12)
+        hdr.setSpacing(10)
 
         title_col = QVBoxLayout()
         title_col.setSpacing(2)
         self.lbl_device_name = QLabel("ATTACK SHARK Mouse")
         self.lbl_device_name.setObjectName("Title")
-        self.lbl_device_sub = QLabel("Поиск мыши...")
+        self.lbl_device_sub = QLabel()
         self.lbl_device_sub.setObjectName("Muted")
         title_col.addWidget(self.lbl_device_name)
         title_col.addWidget(self.lbl_device_sub)
@@ -485,43 +727,51 @@ class AttackSharkConfigWindow(QMainWindow):
         self.lbl_battery.setObjectName("BatteryBadge")
         hdr.addWidget(self.lbl_battery)
 
-        self.btn_refresh = QPushButton("Перечитать")
-        self.btn_refresh.setToolTip("Считать текущие настройки из памяти мыши")
+        self.btn_refresh = QPushButton()
         self.btn_refresh.clicked.connect(self.read_from_mouse)
         hdr.addWidget(self.btn_refresh)
 
-        self.btn_backup = QPushButton("Бэкап…")
-        self.btn_backup.setToolTip("Сохранить дамп EEPROM мыши в файл")
+        self.btn_backup = QPushButton()
         self.btn_backup.clicked.connect(self.save_backup)
         hdr.addWidget(self.btn_backup)
 
-        self.btn_restore = QPushButton("Восстановить…")
-        self.btn_restore.setToolTip("Восстановить настройки мыши из сохранённого дампа EEPROM")
+        self.btn_restore = QPushButton()
         self.btn_restore.clicked.connect(self.restore_backup)
         hdr.addWidget(self.btn_restore)
+
+        self.combo_lang = QComboBox()
+        self.combo_lang.addItem("EN", "en")
+        self.combo_lang.addItem("RU", "ru")
+        self.combo_lang.setFixedWidth(64)
+        self.combo_lang.setCursor(Qt.CursorShape.PointingHandCursor)
+        lang_idx = self.combo_lang.findData(self.lang)
+        if lang_idx >= 0:
+            self.combo_lang.setCurrentIndex(lang_idx)
+        self.combo_lang.currentIndexChanged.connect(self._on_language_changed)
+        hdr.addWidget(self.combo_lang)
 
         main_layout.addWidget(header_card)
 
         # --- Tabs ---
         self.tabs = QTabWidget()
-        self.tabs.addTab(self._build_dpi_polling_tab(), "DPI и частота опроса")
-        self.tabs.addTab(self._build_sensor_power_tab(), "Сенсор и питание")
+        self.tabs.addTab(self._build_dpi_polling_tab(), "")
+        self.tabs.addTab(self._build_sensor_power_tab(), "")
         main_layout.addWidget(self.tabs, stretch=1)
 
         # --- Bottom Action Bar ---
         footer = QHBoxLayout()
         footer.setSpacing(10)
 
-        self.lbl_status = QLabel("Подключение к мыши...")
+        self.lbl_status = QLabel()
         self.lbl_status.setObjectName("Muted")
         footer.addWidget(self.lbl_status, stretch=1)
 
-        self.btn_revert = QPushButton("Отменить изменения")
+        self.btn_revert = QPushButton()
         self.btn_revert.clicked.connect(self.revert_changes)
         self.btn_revert.setEnabled(False)
         footer.addWidget(self.btn_revert)
 
-        self.btn_apply = QPushButton("Применить к мыши")
+        self.btn_apply = QPushButton()
         self.btn_apply.setObjectName("PrimaryBtn")
         self.btn_apply.clicked.connect(self.apply_to_mouse)
         self.btn_apply.setEnabled(False)
@@ -542,9 +792,9 @@ class AttackSharkConfigWindow(QMainWindow):
         poll_lay.setContentsMargins(16, 12, 16, 12)
         poll_lay.setSpacing(8)
 
-        lbl_poll = QLabel("Частота опроса (Polling Rate)")
-        lbl_poll.setObjectName("SectionTitle")
-        poll_lay.addWidget(lbl_poll)
+        self.lbl_poll_title = QLabel()
+        self.lbl_poll_title.setObjectName("SectionTitle")
+        poll_lay.addWidget(self.lbl_poll_title)
 
         btn_row = QHBoxLayout()
         btn_row.setSpacing(8)
@@ -552,8 +802,7 @@ class AttackSharkConfigWindow(QMainWindow):
         self.poll_group.setExclusive(True)
         self.poll_buttons: dict[int, QPushButton] = {}
         for hz in cp.POLLING_RATES:
-            label = f"{hz // 1000}K Гц" if hz >= 2000 else f"{hz} Гц"
-            btn = QPushButton(label)
+            btn = QPushButton()
             btn.setObjectName("PillBtn")
             btn.setCheckable(True)
             btn.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -563,11 +812,10 @@ class AttackSharkConfigWindow(QMainWindow):
         self.poll_group.idToggled.connect(self._on_poll_toggled)
         poll_lay.addLayout(btn_row)
 
-        lbl_poll_hint = QLabel(
-            "1000 Гц (1 мс) — оптимальный баланс для батареи. 2K–8K Гц снижают задержку, но быстрее разряжают мышь."
-        )
-        lbl_poll_hint.setObjectName("Muted")
-        poll_lay.addWidget(lbl_poll_hint)
+        self.lbl_poll_hint = QLabel()
+        self.lbl_poll_hint.setObjectName("Muted")
+        self.lbl_poll_hint.setWordWrap(True)
+        poll_lay.addWidget(self.lbl_poll_hint)
         layout.addWidget(poll_card)
 
         # DPI stages card
@@ -578,21 +826,21 @@ class AttackSharkConfigWindow(QMainWindow):
         dpi_lay.setSpacing(10)
 
         top_row = QHBoxLayout()
-        lbl_dpi = QLabel("Ступени DPI (50 – 42 000)")
-        lbl_dpi.setObjectName("SectionTitle")
-        top_row.addWidget(lbl_dpi)
+        self.lbl_dpi_title = QLabel()
+        self.lbl_dpi_title.setObjectName("SectionTitle")
+        top_row.addWidget(self.lbl_dpi_title)
         top_row.addStretch()
 
-        self.chk_split_xy = QCheckBox("Раздельные X / Y")
+        self.chk_split_xy = QCheckBox()
         self.chk_split_xy.toggled.connect(self._on_split_xy_toggled)
         top_row.addWidget(self.chk_split_xy)
 
         top_row.addSpacing(12)
-        top_row.addWidget(QLabel("Ступеней:"))
+        self.lbl_stages_caption = QLabel()
+        top_row.addWidget(self.lbl_stages_caption)
 
         self.btn_dpi_dec = QPushButton("−")
         self.btn_dpi_dec.setFixedWidth(30)
-        self.btn_dpi_dec.setToolTip("Убавить количество активных ступеней DPI")
         self.btn_dpi_dec.clicked.connect(lambda: self._change_dpi_count(-1))
         top_row.addWidget(self.btn_dpi_dec)
 
@@ -606,7 +854,6 @@ class AttackSharkConfigWindow(QMainWindow):
 
         self.btn_dpi_inc = QPushButton("+")
         self.btn_dpi_inc.setFixedWidth(30)
-        self.btn_dpi_inc.setToolTip("Добавить ступень DPI (до 8)")
         self.btn_dpi_inc.clicked.connect(lambda: self._change_dpi_count(1))
         top_row.addWidget(self.btn_dpi_inc)
 
@@ -625,7 +872,7 @@ class AttackSharkConfigWindow(QMainWindow):
         self._dpi_count = 6
 
         for i in range(cp.DPI_SLOTS):
-            row = DpiStageRow(i)
+            row = DpiStageRow(i, lang=self.lang)
             self.dpi_radio_group.addButton(row.radio, i)
             row.changed.connect(self._update_dirty_state)
             self.stage_rows.append(row)
@@ -635,11 +882,10 @@ class AttackSharkConfigWindow(QMainWindow):
         scroll.setWidget(stages_container)
         dpi_lay.addWidget(scroll, stretch=1)
 
-        lbl_dpi_hint = QLabel(
-            "Шаг 50 DPI (до 30 000) и 100 DPI (30 100 – 42 000). Клик по цветному квадрату меняет цвет индикатора ступени."
-        )
-        lbl_dpi_hint.setObjectName("Muted")
-        dpi_lay.addWidget(lbl_dpi_hint)
+        self.lbl_dpi_hint = QLabel()
+        self.lbl_dpi_hint.setObjectName("Muted")
+        self.lbl_dpi_hint.setWordWrap(True)
+        dpi_lay.addWidget(self.lbl_dpi_hint)
 
         layout.addWidget(dpi_card, stretch=1)
         return tab
@@ -658,19 +904,21 @@ class AttackSharkConfigWindow(QMainWindow):
         grid.setHorizontalSpacing(16)
         grid.setVerticalSpacing(12)
 
-        lbl_s = QLabel("Сенсор и клики")
-        lbl_s.setObjectName("SectionTitle")
-        grid.addWidget(lbl_s, 0, 0, 1, 2)
+        self.lbl_sensor_title = QLabel()
+        self.lbl_sensor_title.setObjectName("SectionTitle")
+        grid.addWidget(self.lbl_sensor_title, 0, 0, 1, 2)
 
         # LOD
-        grid.addWidget(QLabel("Высота отрыва (LOD):"), 1, 0)
+        self.lbl_lod_caption = QLabel()
+        grid.addWidget(self.lbl_lod_caption, 1, 0)
         lod_row = QHBoxLayout()
         lod_row.setSpacing(8)
         self.lod_group = QButtonGroup(self)
         self.lod_group.setExclusive(True)
         self.lod_buttons: dict[int, QPushButton] = {}
-        for hw_val, title in cp.LOD_OPTIONS:
-            btn = QPushButton(title)
+        self._lod_mm = {3: "0.7", 1: "1.0", 2: "2.0"}
+        for hw_val, _title in cp.LOD_OPTIONS:
+            btn = QPushButton()
             btn.setObjectName("PillBtn")
             btn.setCheckable(True)
             btn.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -682,22 +930,23 @@ class AttackSharkConfigWindow(QMainWindow):
         grid.addLayout(lod_row, 1, 1)
 
         # Sensor performance mode
-        grid.addWidget(QLabel("Режим сенсора:"), 2, 0)
+        self.lbl_sensor_mode_caption = QLabel()
+        grid.addWidget(self.lbl_sensor_mode_caption, 2, 0)
         self.combo_sensor_mode = QComboBox()
-        for hw_val, title in cp.SENSOR_MODE_OPTIONS:
-            self.combo_sensor_mode.addItem(title, hw_val)
+        for hw_val, _title in cp.SENSOR_MODE_OPTIONS:
+            self.combo_sensor_mode.addItem("", hw_val)
         self.combo_sensor_mode.currentIndexChanged.connect(self._on_any_widget_changed)
         grid.addWidget(self.combo_sensor_mode, 2, 1)
 
         # Debounce
-        grid.addWidget(QLabel("Время дребезга (Debounce):"), 3, 0)
+        self.lbl_debounce_caption = QLabel()
+        grid.addWidget(self.lbl_debounce_caption, 3, 0)
         deb_row = QHBoxLayout()
         deb_row.setSpacing(10)
         self.slider_debounce = QSlider(Qt.Orientation.Horizontal)
         self.slider_debounce.setRange(0, 30)
         self.spin_debounce = QSpinBox()
         self.spin_debounce.setRange(0, 30)
-        self.spin_debounce.setSuffix(" мс")
         self.spin_debounce.setFixedWidth(88)
         self.slider_debounce.valueChanged.connect(self.spin_debounce.setValue)
         self.spin_debounce.valueChanged.connect(self.slider_debounce.setValue)
@@ -707,21 +956,15 @@ class AttackSharkConfigWindow(QMainWindow):
         grid.addLayout(deb_row, 3, 1)
 
         # Sensor feature checkboxes
-        self.chk_motion_sync = QCheckBox(
-            "Motion Sync — синхронизация сенсора с частотой USB (плавнее трекинг)"
-        )
+        self.chk_motion_sync = QCheckBox()
         self.chk_motion_sync.toggled.connect(self._on_any_widget_changed)
         grid.addWidget(self.chk_motion_sync, 4, 0, 1, 2)
 
-        self.chk_angle_snap = QCheckBox(
-            "Angle Snapping — программное выпрямление горизонтальных/вертикальных линий"
-        )
+        self.chk_angle_snap = QCheckBox()
         self.chk_angle_snap.toggled.connect(self._on_any_widget_changed)
         grid.addWidget(self.chk_angle_snap, 5, 0, 1, 2)
 
-        self.chk_ripple = QCheckBox(
-            "Ripple Control — сглаживание дрожания на высоком DPI"
-        )
+        self.chk_ripple = QCheckBox()
         self.chk_ripple.toggled.connect(self._on_any_widget_changed)
         grid.addWidget(self.chk_ripple, 6, 0, 1, 2)
 
@@ -734,23 +977,23 @@ class AttackSharkConfigWindow(QMainWindow):
         p_lay.setContentsMargins(16, 14, 16, 14)
         p_lay.setSpacing(10)
 
-        lbl_p = QLabel("Энергосбережение")
-        lbl_p.setObjectName("SectionTitle")
-        p_lay.addWidget(lbl_p)
+        self.lbl_power_title = QLabel()
+        self.lbl_power_title.setObjectName("SectionTitle")
+        p_lay.addWidget(self.lbl_power_title)
 
         sleep_row = QHBoxLayout()
         sleep_row.setSpacing(10)
-        sleep_row.addWidget(QLabel("Переход в сон при бездействии:"))
+        self.lbl_sleep_caption = QLabel()
+        sleep_row.addWidget(self.lbl_sleep_caption)
 
         self.spin_sleep = QSpinBox()
         self.spin_sleep.setRange(10, 1800)
         self.spin_sleep.setSingleStep(10)
-        self.spin_sleep.setSuffix(" сек")
         self.spin_sleep.setFixedWidth(110)
         self.spin_sleep.valueChanged.connect(self._on_sleep_changed)
         sleep_row.addWidget(self.spin_sleep)
 
-        self.lbl_sleep_human = QLabel("(1 мин)")
+        self.lbl_sleep_human = QLabel()
         self.lbl_sleep_human.setObjectName("Muted")
         sleep_row.addWidget(self.lbl_sleep_human)
         sleep_row.addStretch()
@@ -758,9 +1001,11 @@ class AttackSharkConfigWindow(QMainWindow):
 
         preset_row = QHBoxLayout()
         preset_row.setSpacing(6)
-        for sec, txt in [(30, "30 с"), (60, "1 мин"), (180, "3 мин"), (300, "5 мин"), (600, "10 мин"), (1800, "30 мин")]:
-            b = QPushButton(txt)
+        self.sleep_preset_buttons: list[tuple[int, QPushButton]] = []
+        for sec in (30, 60, 180, 300, 600, 1800):
+            b = QPushButton()
             b.clicked.connect(lambda _=False, s=sec: self.spin_sleep.setValue(s))
+            self.sleep_preset_buttons.append((sec, b))
             preset_row.addWidget(b)
         preset_row.addStretch()
         p_lay.addLayout(preset_row)
@@ -768,6 +1013,92 @@ class AttackSharkConfigWindow(QMainWindow):
         layout.addWidget(power_card)
         layout.addStretch()
         return tab
+
+    def _on_language_changed(self, _index: int) -> None:
+        new_lang = self.combo_lang.currentData()
+        if new_lang in TRANSLATIONS and new_lang != self.lang:
+            self.lang = new_lang
+            self.settings.setValue("language", self.lang)
+            self._apply_language()
+
+    def _apply_language(self) -> None:
+        self.setWindowTitle(self._t("window_title"))
+        self.combo_lang.setToolTip(self._t("tip_lang"))
+
+        if self.device_info is not None:
+            self._update_header(self.device_info)
+        else:
+            self.lbl_device_sub.setText(self._t("searching"))
+
+        self.btn_refresh.setText(self._t("btn_refresh"))
+        self.btn_refresh.setToolTip(self._t("tip_refresh"))
+        self.btn_backup.setText(self._t("btn_backup"))
+        self.btn_backup.setToolTip(self._t("tip_backup"))
+        self.btn_restore.setText(self._t("btn_restore"))
+        self.btn_restore.setToolTip(self._t("tip_restore"))
+
+        self.tabs.setTabText(0, self._t("tab_dpi_poll"))
+        self.tabs.setTabText(1, self._t("tab_sensor_power"))
+
+        self.btn_revert.setText(self._t("btn_revert"))
+        self.btn_apply.setText(self._t("btn_apply"))
+
+        # Polling rate card
+        self.lbl_poll_title.setText(self._t("sec_polling"))
+        hz_unit = self._t("hz_unit")
+        for hz, btn in self.poll_buttons.items():
+            btn.setText(f"{hz // 1000}K {hz_unit}" if hz >= 2000 else f"{hz} {hz_unit}")
+        self.lbl_poll_hint.setText(self._t("poll_hint"))
+
+        # DPI card
+        self.lbl_dpi_title.setText(self._t("sec_dpi"))
+        self.chk_split_xy.setText(self._t("chk_split_xy"))
+        self.lbl_stages_caption.setText(self._t("lbl_stages"))
+        self.btn_dpi_dec.setToolTip(self._t("tip_dpi_dec"))
+        self.btn_dpi_inc.setToolTip(self._t("tip_dpi_inc"))
+        self.lbl_dpi_hint.setText(self._t("dpi_hint"))
+        for row in self.stage_rows:
+            row.set_language(self.lang)
+
+        # Sensor card
+        self.lbl_sensor_title.setText(self._t("sec_sensor"))
+        self.lbl_lod_caption.setText(self._t("lbl_lod"))
+        mm_unit = self._t("mm_unit")
+        for hw_val, btn in self.lod_buttons.items():
+            btn.setText(f"{self._lod_mm[hw_val]} {mm_unit}")
+
+        self.lbl_sensor_mode_caption.setText(self._t("lbl_sensor_mode"))
+        mode_keys = {0: "mode_lp", 1: "mode_hp", 2: "mode_oc"}
+        self._loading_ui = True
+        try:
+            for i in range(self.combo_sensor_mode.count()):
+                hw_val = self.combo_sensor_mode.itemData(i)
+                if hw_val in mode_keys:
+                    self.combo_sensor_mode.setItemText(i, self._t(mode_keys[hw_val]))
+        finally:
+            self._loading_ui = False
+
+        self.lbl_debounce_caption.setText(self._t("lbl_debounce"))
+        self.spin_debounce.setSuffix(self._t("ms_suffix"))
+        self.chk_motion_sync.setText(self._t("chk_motion_sync"))
+        self.chk_angle_snap.setText(self._t("chk_angle_snap"))
+        self.chk_ripple.setText(self._t("chk_ripple"))
+
+        # Power card
+        self.lbl_power_title.setText(self._t("sec_power"))
+        self.lbl_sleep_caption.setText(self._t("lbl_sleep"))
+        self.spin_sleep.setSuffix(self._t("sec_suffix"))
+        self._update_sleep_label(self.spin_sleep.value())
+        u_s = self._t("unit_s")
+        u_m = self._t("unit_min")
+        for sec, btn in self.sleep_preset_buttons:
+            btn.setText(f"{sec} {u_s}" if sec < 60 else f"{sec // 60} {u_m}")
+
+        if not self._busy:
+            if self.base_config is not None:
+                self._update_dirty_state()
+            else:
+                self.lbl_status.setText(self._t("connecting"))
 
     def _set_busy(self, busy: bool, msg: str = "") -> None:
         self._busy = busy
@@ -786,8 +1117,8 @@ class AttackSharkConfigWindow(QMainWindow):
     def read_from_mouse(self) -> None:
         if self._busy:
             return
-        self._set_busy(True, "Чтение конфигурации с мыши...")
-        worker = ReadWorker(self)
+        self._set_busy(True, self._t("status_reading"))
+        worker = ReadWorker(self.lang, self)
         worker.loaded.connect(self._on_read_loaded)
         worker.failed.connect(self._on_read_failed)
         self._worker = worker
@@ -805,16 +1136,28 @@ class AttackSharkConfigWindow(QMainWindow):
 
     def _update_header(self, info: cp.DeviceInfo) -> None:
         self.lbl_device_name.setText(info.product_name)
-        fw_part = f" • Прошивка {info.firmware_version}" if info.firmware_version else ""
+        fw_part = (
+            self._t("firmware_part", fw=info.firmware_version)
+            if info.firmware_version
+            else ""
+        )
         self.lbl_device_sub.setText(f"USB {info.vid_pid}{fw_part} • {info.device_path}")
 
         if info.battery is not None:
             b = info.battery
             icon = "⚡" if b.charging else "🔋"
-            volt = f"{b.voltage_mv / 1000:.2f} В" if b.voltage_mv > 0 else ""
+            volt = (
+                f"{b.voltage_mv / 1000:.2f} {self._t('volt_unit')}"
+                if b.voltage_mv > 0
+                else ""
+            )
             sep = " • " if volt else ""
             self.lbl_battery.setText(f"{icon} {b.percent}%{sep}{volt}")
-            color = "#4ade80" if (b.charging or b.percent >= 50) else ("#facc15" if b.percent >= 20 else "#f87171")
+            color = (
+                "#4ade80"
+                if (b.charging or b.percent >= 50)
+                else ("#facc15" if b.percent >= 20 else "#f87171")
+            )
             self.lbl_battery.setStyleSheet(
                 f"background-color: #1c242c; border: 1px solid {color}; "
                 f"border-radius: 8px; padding: 6px 12px; font-weight: 600; color: {color};"
@@ -898,11 +1241,11 @@ class AttackSharkConfigWindow(QMainWindow):
         self._ensure_initial_backup(cfg.raw_eeprom)
         self._update_header(info)
         self._populate_ui_from_config(cfg)
-        self._set_busy(False, "✓ Конфигурация считана с мыши")
+        self._set_busy(False, self._t("status_read_ok"))
 
     def _on_read_failed(self, err: str) -> None:
-        self._set_busy(False, f"Ошибка: {err}")
-        QMessageBox.warning(self, "Ошибка чтения мыши", err)
+        self._set_busy(False, self._t("status_read_err", err=err))
+        QMessageBox.warning(self, self._t("dlg_read_err_title"), err)
 
     def _on_poll_toggled(self, _id: int, checked: bool) -> None:
         if checked and not self._loading_ui:
@@ -918,12 +1261,14 @@ class AttackSharkConfigWindow(QMainWindow):
             self._update_dirty_state()
 
     def _update_sleep_label(self, sec: int) -> None:
+        u_s = self._t("unit_s")
+        u_m = self._t("unit_min")
         if sec < 60:
-            self.lbl_sleep_human.setText(f"({sec} сек)")
+            self.lbl_sleep_human.setText(f"({sec} {u_s})")
         elif sec % 60 == 0:
-            self.lbl_sleep_human.setText(f"({sec // 60} мин)")
+            self.lbl_sleep_human.setText(f"({sec // 60} {u_m})")
         else:
-            self.lbl_sleep_human.setText(f"({sec // 60} мин {sec % 60} сек)")
+            self.lbl_sleep_human.setText(f"({sec // 60} {u_m} {sec % 60} {u_s})")
 
     def _on_split_xy_toggled(self, checked: bool) -> None:
         for row in self.stage_rows:
@@ -938,7 +1283,6 @@ class AttackSharkConfigWindow(QMainWindow):
         self._dpi_count = new_count
         for i, row in enumerate(self.stage_rows):
             row.setVisible(i < self._dpi_count)
-        # Ensure active stage stays within active count
         if self.dpi_radio_group.checkedId() >= self._dpi_count:
             self.stage_rows[self._dpi_count - 1].radio.setChecked(True)
         self._refresh_dpi_count_controls()
@@ -960,15 +1304,17 @@ class AttackSharkConfigWindow(QMainWindow):
         if not diff:
             self.btn_apply.setEnabled(False)
             self.btn_revert.setEnabled(False)
-            self.lbl_status.setText("✓ Синхронизировано с мышью")
+            self.lbl_status.setText(self._t("status_synced"))
             self.lbl_status.setStyleSheet("color: #4ade80; font-size: 12px;")
         else:
             self.btn_apply.setEnabled(True)
             self.btn_revert.setEnabled(True)
-            names = ", ".join(label for _a, _d, label in diff[:3])
+            names = ", ".join(
+                localize_record_label(self.lang, addr, lbl) for addr, _d, lbl in diff[:3]
+            )
             if len(diff) > 3:
-                names += f" и ещё {len(diff) - 3}"
-            self.lbl_status.setText(f"● Несохранённых изменений: {len(diff)} ({names})")
+                names += self._t("status_more", n=len(diff) - 3)
+            self.lbl_status.setText(self._t("status_dirty", count=len(diff), names=names))
             self.lbl_status.setStyleSheet("color: #facc15; font-size: 12px;")
 
     def revert_changes(self) -> None:
@@ -984,8 +1330,8 @@ class AttackSharkConfigWindow(QMainWindow):
         if not diff:
             return
 
-        self._set_busy(True, f"Запись изменений в мышь ({len(diff)} параметров)...")
-        worker = WriteWorker(self.device_info.device_path, diff, self.device_info)
+        self._set_busy(True, self._t("status_writing", count=len(diff)))
+        worker = WriteWorker(self.device_info.device_path, diff, self.device_info, self.lang, self)
         worker.done.connect(self._on_write_done)
         worker.failed.connect(self._on_write_failed)
         self._worker = worker
@@ -997,14 +1343,14 @@ class AttackSharkConfigWindow(QMainWindow):
         self._update_header(info)
         self._populate_ui_from_config(cfg)
         self._set_busy(False)
-        self.lbl_status.setText(f"✓ Записано и проверено ({written_count} изм.)")
+        self.lbl_status.setText(self._t("status_written", count=written_count))
         self.lbl_status.setStyleSheet("color: #4ade80; font-size: 12px;")
 
     def _on_write_failed(self, err: str) -> None:
         self._set_busy(False)
-        self.lbl_status.setText(f"Ошибка записи: {err}")
+        self.lbl_status.setText(self._t("status_write_err", err=err))
         self.lbl_status.setStyleSheet("color: #f87171; font-size: 12px;")
-        QMessageBox.critical(self, "Ошибка записи в мышь", err)
+        QMessageBox.critical(self, self._t("dlg_write_err_title"), err)
 
     def save_backup(self) -> None:
         if self.base_config is None or not self.base_config.raw_eeprom:
@@ -1014,24 +1360,24 @@ class AttackSharkConfigWindow(QMainWindow):
             BACKUP_DIR, f"eeprom_{time.strftime('%Y%m%d_%H%M%S')}.bin"
         )
         path, _ = QFileDialog.getSaveFileName(
-            self, "Сохранить бэкап EEPROM", default_name, "EEPROM dump (*.bin);;All files (*)"
+            self, self._t("dlg_save_backup"), default_name, self._t("dlg_file_filter")
         )
         if not path:
             return
         try:
             with open(path, "wb") as f:
                 f.write(self.base_config.raw_eeprom)
-            self.lbl_status.setText(f"✓ Бэкап сохранён: {os.path.basename(path)}")
+            self.lbl_status.setText(self._t("status_backup_ok", name=os.path.basename(path)))
             self.lbl_status.setStyleSheet("color: #4ade80; font-size: 12px;")
         except OSError as exc:
-            QMessageBox.critical(self, "Ошибка сохранения", str(exc))
+            QMessageBox.critical(self, self._t("dlg_save_err"), str(exc))
 
     def restore_backup(self) -> None:
         if self._busy or self.device_info is None or self.base_config is None:
             return
         os.makedirs(BACKUP_DIR, exist_ok=True)
         path, _ = QFileDialog.getOpenFileName(
-            self, "Выбрать файл бэкапа EEPROM", BACKUP_DIR, "EEPROM dump (*.bin);;All files (*)"
+            self, self._t("dlg_open_backup"), BACKUP_DIR, self._t("dlg_file_filter")
         )
         if not path:
             return
@@ -1039,31 +1385,35 @@ class AttackSharkConfigWindow(QMainWindow):
             with open(path, "rb") as f:
                 mem = f.read()
         except OSError as exc:
-            QMessageBox.critical(self, "Ошибка чтения файла", str(exc))
+            QMessageBox.critical(self, self._t("dlg_file_read_err"), str(exc))
             return
 
         if len(mem) < cp.EEPROM_SIZE:
             QMessageBox.warning(
-                self, "Некорректный файл", f"Размер файла {len(mem)} байт (нужно {cp.EEPROM_SIZE})."
+                self,
+                self._t("dlg_invalid_file"),
+                self._t("dlg_invalid_size", got=len(mem), need=cp.EEPROM_SIZE),
             )
             return
 
         restored_cfg = cp.MouseConfig.from_eeprom(mem)
         diff = restored_cfg.diff_records(self.base_config.raw_eeprom)
         if not diff:
-            QMessageBox.information(self, "Восстановление", "Настройки в бэкапе уже совпадают с мышью.")
+            QMessageBox.information(
+                self, self._t("dlg_restore_title"), self._t("dlg_restore_same")
+            )
             return
 
         ans = QMessageBox.question(
             self,
-            "Подтверждение восстановления",
-            f"Записать настройки из {os.path.basename(path)} в память мыши ({len(diff)} изм.)?",
+            self._t("dlg_restore_confirm_title"),
+            self._t("dlg_restore_confirm_body", name=os.path.basename(path), count=len(diff)),
         )
         if ans != QMessageBox.StandardButton.Yes:
             return
 
-        self._set_busy(True, "Восстановление настроек из бэкапа...")
-        worker = WriteWorker(self.device_info.device_path, diff, self.device_info)
+        self._set_busy(True, self._t("status_restoring"))
+        worker = WriteWorker(self.device_info.device_path, diff, self.device_info, self.lang, self)
         worker.done.connect(self._on_write_done)
         worker.failed.connect(self._on_write_failed)
         self._worker = worker
