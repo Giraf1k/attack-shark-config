@@ -39,5 +39,8 @@ Keywords=mouse;dpi;polling;attack shark;compx;
 StartupNotify=true
 EOF
 
+command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database "${DESKTOP_DIR}" || true
+command -v kbuildsycoca6 >/dev/null 2>&1 && kbuildsycoca6 --noincremental >/dev/null 2>&1 || true
+
 echo "Готово! Запускай через меню приложений («Attack Shark Configurator») или:"
 echo "  python3 \"${APP_SCRIPT}\""
