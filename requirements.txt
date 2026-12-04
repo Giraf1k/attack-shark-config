@@ -1,0 +1,2 @@
+# Python >= 3.10 required (Linux only, uses /dev/hidraw*)
+PyQt6>=6.4.0
